@@ -55,7 +55,14 @@ private struct NativeAdCard: UIViewRepresentable {
                 let ratio = ad.videoController != nil ? 16.0 / 9.0 : (ad.aspectRatio ?? 16.0 / 9.0)
                 viewport.heightAnchor.constraint(equalTo: viewport.widthAnchor, multiplier: 1 / (ratio.isFinite && ratio > 0 ? ratio : 16.0 / 9.0)).isActive = true
             }
-            embedAdMedia(media, in: viewport)
+            if let video = ad.videoController {
+                let controls = NativeVideoControls(media: media, video: video) { [weak root] in
+                    root?.performClick()
+                }
+                embedAdMedia(controls, in: viewport)
+            } else {
+                embedAdMedia(media, in: viewport)
+            }
             root.mediaView = viewport
         }
 
@@ -136,23 +143,33 @@ private struct NativeAdCard: UIViewRepresentable {
 /// Mount SDK-owned UIKit media without recreating its player on SwiftUI updates.
 struct EmbeddedAdMediaView: UIViewRepresentable {
     let media: UIView
+    var video: AdSterVideoController? = nil
+    var click: () -> Void = {}
 
     func makeUIView(context: Context) -> UIView {
         let container = UIView()
         container.clipsToBounds = true
-        embedAdMedia(media, in: container)
+        if let video {
+            embedAdMedia(NativeVideoControls(media: media, video: video, click: click), in: container)
+        } else {
+            embedAdMedia(media, in: container)
+        }
         return container
     }
 
     func updateUIView(_ uiView: UIView, context: Context) {
-        if media.superview !== uiView {
+        if !media.isDescendant(of: uiView) {
             uiView.subviews.forEach { $0.removeFromSuperview() }
-            embedAdMedia(media, in: uiView)
+            if let video {
+                embedAdMedia(NativeVideoControls(media: media, video: video, click: click), in: uiView)
+            } else {
+                embedAdMedia(media, in: uiView)
+            }
         }
     }
 }
 
-private func embedAdMedia(_ media: UIView, in container: UIView) {
+func embedAdMedia(_ media: UIView, in container: UIView) {
     media.removeFromSuperview()
     media.translatesAutoresizingMaskIntoConstraints = false
     container.addSubview(media)

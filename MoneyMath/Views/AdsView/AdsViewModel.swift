@@ -86,7 +86,7 @@ class AdsViewModel: ObservableObject, MediationRewardedInterstitialAdEventDelega
             loader.delegate = self
             loader.loadAd(
                 adRequestConfiguration: AdRequestConfiguration(
-                    placement: key,
+                    placement: placementKey,
                     viewController: rootViewController(),
                     publisherProvidedId: "7e90f77f9b601f7d5696a660154d5ed26d2405abb43d955dd39b99a0c22ea20b"
                 )
@@ -144,7 +144,7 @@ class AdsViewModel: ObservableObject, MediationRewardedInterstitialAdEventDelega
             loader.delegate = self
             loader.loadAd(
                 adRequestConfiguration: AdRequestConfiguration(
-                    placement: key,
+                    placement: placementKey,
                     viewController: rootViewController(),
                     publisherProvidedId: "7e90f77f9b601f7d5696a660154d5ed26d2405abb43d955dd39b99a0c22ea20b"
                 )

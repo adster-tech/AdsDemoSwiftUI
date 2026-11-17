@@ -350,9 +350,19 @@ private final class NativeRewardOfferUIKitView: UIView {
     }
 
     private func buildView() {
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.alwaysBounceVertical = false
+        addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            scroll.topAnchor.constraint(equalTo: topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: bottomAnchor)
+        ])
         let adView = MediationNativeRewardAdView()
         adView.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(adView)
+        scroll.addSubview(adView)
 
         let stack = UIStackView()
         stack.axis = .vertical
@@ -381,14 +391,14 @@ private final class NativeRewardOfferUIKitView: UIView {
         titleStack.spacing = 3
 
         let advertiser = UILabel()
-        advertiser.text = firstNonEmpty(ad.advertiser, "Featured offer")
+        advertiser.text = firstNonEmpty(ad.advertiser, firstNonEmpty(ad.brand, "Featured offer"))
         advertiser.font = .systemFont(ofSize: 13)
         advertiser.textColor = .secondaryLabel
 
         let title = UILabel()
         title.text = firstNonEmpty(ad.headline, "Native Reward Offer")
         title.font = .boldSystemFont(ofSize: 18)
-        title.numberOfLines = 2
+        title.numberOfLines = 0
 
         titleStack.addArrangedSubview(advertiser)
         titleStack.addArrangedSubview(title)
@@ -405,9 +415,10 @@ private final class NativeRewardOfferUIKitView: UIView {
         ])
 
         let body = UILabel()
-        body.text = firstNonEmpty(ad.reward?.description, firstNonEmpty(ad.body, "1. Visit this link here\n2. Complete the offer details.\n3. The offer code will be automatically applied."))
+        body.text = nonEmpty(ad.body)
+        body.isHidden = body.text == nil
         body.font = .systemFont(ofSize: 14)
-        body.numberOfLines = 4
+        body.numberOfLines = 0
 
         let codeContainer = UIView()
         codeContainer.backgroundColor = UIColor.systemGray6
@@ -415,11 +426,12 @@ private final class NativeRewardOfferUIKitView: UIView {
         codeContainer.translatesAutoresizingMaskIntoConstraints = false
 
         let code = UILabel()
-        code.text = "Code: \(firstNonEmpty(ad.reward?.coupon?.code, "5648320653"))"
+        let couponCode = nonEmpty(ad.reward?.coupon?.code)
+        code.text = couponCode.map { "Code: \($0)" }
         code.font = .boldSystemFont(ofSize: 16)
         code.textColor = .label
         code.textAlignment = .center
-        code.numberOfLines = 1
+        code.numberOfLines = 0
         code.translatesAutoresizingMaskIntoConstraints = false
         codeContainer.addSubview(code)
 
@@ -439,23 +451,37 @@ private final class NativeRewardOfferUIKitView: UIView {
         cta.contentEdgeInsets = UIEdgeInsets(top: 12, left: 16, bottom: 12, right: 16)
 
         stack.addArrangedSubview(header)
-        stack.addArrangedSubview(mediaContainer)
+        if ad.mediaView != nil { stack.addArrangedSubview(mediaContainer) }
         stack.addArrangedSubview(body)
-        stack.addArrangedSubview(codeContainer)
+        if couponCode != nil { stack.addArrangedSubview(codeContainer) }
+        if let seconds = ad.reward?.coupon?.expiresAt, (0...253402300799).contains(seconds) {
+            let expiry = UILabel()
+            expiry.font = .preferredFont(forTextStyle: .footnote)
+            expiry.textColor = .secondaryLabel
+            expiry.numberOfLines = 0
+            expiry.text = "Expires " + DateFormatter.localizedString(
+                from: Date(timeIntervalSince1970: TimeInterval(seconds)), dateStyle: .medium, timeStyle: .none)
+            stack.addArrangedSubview(expiry)
+        }
+        addRewardDetail("Reward", text: ad.reward?.description, to: stack)
+        addRewardDetail("How to redeem", text: ad.reward?.redemptionInstructions, html: true, to: stack)
+        addRewardDetail("Terms & conditions", text: ad.reward?.tnc, html: true, to: stack)
         stack.addArrangedSubview(cta)
 
         NSLayoutConstraint.activate([
-            adView.leadingAnchor.constraint(equalTo: leadingAnchor),
-            adView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            adView.topAnchor.constraint(equalTo: topAnchor),
-            adView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            adView.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor),
+            adView.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor),
+            adView.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            adView.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            adView.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
             stack.leadingAnchor.constraint(equalTo: adView.leadingAnchor, constant: 16),
             stack.trailingAnchor.constraint(equalTo: adView.trailingAnchor, constant: -16),
             stack.topAnchor.constraint(equalTo: adView.topAnchor, constant: 16),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: adView.bottomAnchor, constant: -16)
+            stack.bottomAnchor.constraint(equalTo: adView.bottomAnchor, constant: -16)
         ])
 
         if let mediaView = ad.mediaView {
+            mediaView.removeFromSuperview()
             mediaView.translatesAutoresizingMaskIntoConstraints = false
             mediaContainer.addSubview(mediaView)
             NSLayoutConstraint.activate([
@@ -479,9 +505,56 @@ private final class NativeRewardOfferUIKitView: UIView {
         adView.setNativeRewardAd(nativeRewardAd: ad)
     }
 
-    private func firstNonEmpty(_ value: String?, _ fallback: String) -> String {
-        guard let value, !value.isEmpty else { return fallback }
+    private func nonEmpty(_ value: String?) -> String? {
+        guard let value, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return value
+    }
+
+    private func firstNonEmpty(_ value: String?, _ fallback: String) -> String {
+        nonEmpty(value) ?? fallback
+    }
+
+    private func addRewardDetail(_ heading: String, text: String?, html: Bool = false, to stack: UIStackView) {
+        guard let text = nonEmpty(text) else { return }
+        let title = UILabel()
+        title.text = heading
+        title.font = .preferredFont(forTextStyle: .headline)
+        title.adjustsFontForContentSizeCategory = true
+        title.numberOfLines = 0
+        stack.addArrangedSubview(title)
+        if html {
+            // Keep terms links independent of the ad's registered CTA/body click gestures.
+            let content = UITextView()
+            content.isEditable = false
+            content.isSelectable = true
+            content.isScrollEnabled = false
+            content.backgroundColor = .clear
+            content.textContainerInset = .zero
+            content.textContainer.lineFragmentPadding = 0
+            content.adjustsFontForContentSizeCategory = true
+            if let data = text.data(using: .utf8),
+               let parsed = try? NSMutableAttributedString(data: data, options: [
+                   .documentType: NSAttributedString.DocumentType.html,
+                   .characterEncoding: String.Encoding.utf8.rawValue
+               ], documentAttributes: nil) {
+                let range = NSRange(location: 0, length: parsed.length)
+                parsed.addAttributes([.font: UIFont.preferredFont(forTextStyle: .body),
+                                      .foregroundColor: UIColor.label], range: range)
+                content.attributedText = parsed
+            } else {
+                content.text = text
+                content.font = .preferredFont(forTextStyle: .body)
+            }
+            content.linkTextAttributes = [.foregroundColor: UIColor.link]
+            stack.addArrangedSubview(content)
+        } else {
+            let content = UILabel()
+            content.text = text
+            content.font = .preferredFont(forTextStyle: .body)
+            content.adjustsFontForContentSizeCategory = true
+            content.numberOfLines = 0
+            stack.addArrangedSubview(content)
+        }
     }
 
     private func loadImage(url: URL, into imageView: UIImageView) {

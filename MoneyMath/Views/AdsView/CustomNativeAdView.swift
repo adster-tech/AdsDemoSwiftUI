@@ -129,8 +129,9 @@ struct CustomNativeAdView: View {
     @ViewBuilder
     private var rawMediaView: some View {
         if let media = ad.mediaView {
-            // No enclosing tap gesture: playback, mute and skip belong to the SDK.
-            EmbeddedAdMediaView(media: media)
+            EmbeddedAdMediaView(media: media, video: ad.videoController) {
+                performClick(on: CustomNativeAsset.cta)
+            }
         } else if let content = gamBridge?.getMediaContent() {
             GoogleCustomNativeMedia(content: content)
         } else if let asset = gamBridge?.getImage(for: CustomNativeAsset.image) {
